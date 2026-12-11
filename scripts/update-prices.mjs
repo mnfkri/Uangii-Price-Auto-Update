@@ -28,10 +28,6 @@ async function getJson(url, init = {}, tries = 3) {
 
 let previous = { assets: {}, fx: {} };
 try { previous = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* first run */ }
-// Entri IDX lama dari sumber sebelumnya (punya nama emiten) dibuang; sumber IDX sekarang Yahoo.
-for (const k of Object.keys(previous.assets || {})) {
-  if (k.startsWith('IDX:') && previous.assets[k].n) delete previous.assets[k];
-}
 
 const next = {}; // key -> {p,c,d,n?}
 const report = {};
@@ -60,7 +56,7 @@ async function pool(items, size, fn) {
   await pool(SYMBOLS.idx || [], 4, async (code) => {
     try {
       const q = await yahoo(`${code}.JK`);
-      if (q) { put(`IDX:${code.toUpperCase()}`, q.price, q.currency || 'IDR', q.date); ok++; } else fail++;
+      if (q) { put(`IDX:${code.toUpperCase()}`, q.price, q.currency || 'IDR', q.date, q.name); ok++; } else fail++;
     } catch { fail++; }
     await sleep(250);
   });
@@ -91,7 +87,8 @@ async function yahoo(symbol) {
   const m = j.chart?.result?.[0]?.meta;
   if (!m || !valid(m.regularMarketPrice)) return null;
   const t = m.regularMarketTime ? new Date(m.regularMarketTime * 1000).toISOString().slice(0, 10) : today();
-  return { price: m.regularMarketPrice, currency: m.currency, date: t };
+  const name = (m.longName || m.shortName || '').toString().trim() || undefined;
+  return { price: m.regularMarketPrice, currency: m.currency, date: t, name };
 }
 
 // ---- US stocks -------------------------------------------------------------
@@ -100,7 +97,7 @@ async function yahoo(symbol) {
   for (const sym of SYMBOLS.us || []) {
     try {
       const q = await yahoo(sym);
-      if (q) { put(`US:${sym.toUpperCase()}`, q.price, q.currency || 'USD', q.date); ok++; } else fail++;
+      if (q) { put(`US:${sym.toUpperCase()}`, q.price, q.currency || 'USD', q.date, q.name); ok++; } else fail++;
     } catch { fail++; }
     await sleep(350);
   }
@@ -110,11 +107,12 @@ async function yahoo(symbol) {
 // ---- Crypto (CoinGecko, USD) ----------------------------------------------
 try {
   const ids = Object.values(SYMBOLS.crypto || {});
-  const j = await getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${ids.join(',')}&vs_currencies=usd`);
+  const rows = await getJson(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${ids.join(',')}&per_page=250&page=1`);
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
   let n = 0;
   for (const [sym, id] of Object.entries(SYMBOLS.crypto || {})) {
-    const p = j[id]?.usd;
-    if (valid(p)) { put(`CRYPTO:${sym.toUpperCase()}`, p, 'USD', today()); n++; }
+    const r = byId[id];
+    if (r && valid(r.current_price)) { put(`CRYPTO:${sym.toUpperCase()}`, r.current_price, 'USD', today(), r.name); n++; }
   }
   if (!n) throw new Error('no prices');
   report.crypto = `ok (${n})`;
@@ -126,8 +124,8 @@ try {
   try { usdOz = (await getJson('https://api.gold-api.com/price/XAU')).price; } catch { /* fallback */ }
   if (!valid(usdOz)) usdOz = (await yahoo('GC=F'))?.price;
   if (!valid(usdOz)) throw new Error('no spot');
-  put('GOLD:XAU', usdOz / OZ_GRAMS, 'USD', today());          // USD per gram
-  if (valid(usdIdr)) put('GOLD:XAU_IDR', (usdOz / OZ_GRAMS) * usdIdr, 'IDR', today()); // IDR per gram
+  put('GOLD:XAU', usdOz / OZ_GRAMS, 'USD', today(), 'Emas spot dunia per gram (XAU)');          // USD per gram
+  if (valid(usdIdr)) put('GOLD:XAU_IDR', (usdOz / OZ_GRAMS) * usdIdr, 'IDR', today(), 'Emas spot dunia per gram (XAU, Rupiah)'); // IDR per gram
   report.gold = 'ok';
 } catch (e) { report.gold = `failed: ${e.message}`; }
 
