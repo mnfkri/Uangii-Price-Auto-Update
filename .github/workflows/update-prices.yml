@@ -1,0 +1,35 @@
+name: Update prices
+
+on:
+  schedule:
+    - cron: '30 11 * * *'
+    - cron: '30 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build prices.json
+        run: node scripts/update-prices.mjs
+      - name: Commit if changed
+        run: |
+          if [ -n "$(git status --porcelain docs/prices.json)" ]; then
+            git config user.name "uangii-price-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add docs/prices.json
+            git commit -m "chore: update prices $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
