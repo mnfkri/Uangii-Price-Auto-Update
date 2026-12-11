@@ -2,8 +2,10 @@ name: Update prices
 
 on:
   schedule:
-    - cron: '30 11 * * *'
-    - cron: '30 23 * * *'
+    - cron: '0 4 * * *'     # 11:00 WIB, sebelum jadwal aplikasi jam 12:00
+    - cron: '15 9 * * *'    # 16:15 WIB, setelah bursa tutup, sebelum jadwal aplikasi jam 17:00
+    - cron: '30 11 * * *'   # 18:30 WIB, NAV reksa dana hari itu
+    - cron: '30 23 * * *'   # 06:30 WIB, menangkap NAV reksa dana yang terlambat
   workflow_dispatch:
 
 permissions:
