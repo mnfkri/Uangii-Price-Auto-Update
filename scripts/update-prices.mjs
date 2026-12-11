@@ -28,6 +28,10 @@ async function getJson(url, init = {}, tries = 3) {
 
 let previous = { assets: {}, fx: {} };
 try { previous = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* first run */ }
+// Entri IDX lama dari sumber sebelumnya (punya nama emiten) dibuang; sumber IDX sekarang Yahoo.
+for (const k of Object.keys(previous.assets || {})) {
+  if (k.startsWith('IDX:') && previous.assets[k].n) delete previous.assets[k];
+}
 
 const next = {}; // key -> {p,c,d,n?}
 const report = {};
@@ -43,28 +47,28 @@ try {
   if (valid(rate)) { usdIdr = rate; report.fx = 'ok'; } else throw new Error('no rate');
 } catch (e) { report.fx = `failed: ${e.message}`; }
 
-// ---- IDX stocks + mutual funds (Pasardana) ---------------------------------
-const PD = 'https://pasardana.id/api';
-try {
-  const rows = await getJson(`${PD}/StockSearchResult/GetAll?Delisted=false&Listed=true&pageBegin=0&pageLength=3000&sortField=Code&sortOrder=ASC`);
-  let n = 0;
-  for (const r of rows) {
-    if (!r.Code || !valid(r.Last)) continue;
-    put(`IDX:${r.Code.toUpperCase()}`, r.Last, 'IDR', (r.LastDate || '').slice(0, 10) || today(), r.Name);
-    n++;
-  }
-  if (n < 300) throw new Error(`only ${n} rows`);
-  report.idx = `ok (${n})`;
-} catch (e) {
-  report.idx = `failed: ${e.message}; trying Yahoo fallback`;
-  for (const code of SYMBOLS.idxFallback || []) {
+async function pool(items, size, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: size }, async () => {
+    while (i < items.length) await fn(items[i++]);
+  }));
+}
+
+// ---- IDX stocks (Yahoo, kode + .JK; daftar kode ada di symbols.json) -------
+{
+  let ok = 0, fail = 0;
+  await pool(SYMBOLS.idx || [], 4, async (code) => {
     try {
       const q = await yahoo(`${code}.JK`);
-      if (q) put(`IDX:${code}`, q.price, q.currency || 'IDR', q.date);
-    } catch { /* keep going */ }
-    await sleep(300);
-  }
+      if (q) { put(`IDX:${code.toUpperCase()}`, q.price, q.currency || 'IDR', q.date); ok++; } else fail++;
+    } catch { fail++; }
+    await sleep(250);
+  });
+  report.idx = `ok ${ok}, failed ${fail}`;
 }
+
+// ---- Reksa dana (Pasardana, sudah berizin) --------------------------------
+const PD = 'https://pasardana.id/api';
 try {
   const cal = await getJson(`${PD}/FundSearchResult/GetLastBusinessCalendar?date=${today()}`);
   const d = new Date(cal);
