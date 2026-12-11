@@ -6,7 +6,7 @@ Job harian gratis yang membuat `docs/prices.json` untuk fitur harga otomatis di 
 
 | Aset | Sumber | Kunci di `prices.json` |
 |---|---|---|
-| Saham IDX | Pasardana `StockSearchResult` (harga penutupan), cadangan Yahoo | `IDX:BBCA` |
+| Saham IDX | Yahoo chart API (`KODE.JK`, daftar kode di `symbols.json`; saham yang tidak dikenal Yahoo tetap manual) | `IDX:BBCA` |
 | Reksa dana | Pasardana `FundSearchResult` (NAV harian) | `FUND:<ISIN>` atau `FUND:PD<Id>` bila tanpa ISIN |
 | Saham/ETF US | Yahoo chart API (daftar di `symbols.json`) | `US:AAPL` |
 | Kripto | CoinGecko (USD, daftar di `symbols.json`) | `CRYPTO:BTC` |
@@ -31,4 +31,6 @@ Harga bersifat indikatif dan bisa tertunda. Emas adalah harga spot dunia, bukan 
 
 ## Izin data
 
-Pasardana tidak menyediakan API publik resmi. Endpoint yang dipakai adalah endpoint internal situsnya. Minta izin tertulis sebelum rilis, dan matikan sumber ini bila ditolak (hapus blok Pasardana di `scripts/update-prices.mjs`).
+Pasardana (hanya untuk NAV reksa dana) tidak menyediakan API publik resmi; endpoint yang dipakai adalah endpoint internal situsnya. Pemilik proyek menyatakan pemakaian ini sudah diizinkan; simpan bukti izinnya. Bila izin dicabut, hapus blok reksa dana di `scripts/update-prices.mjs`.
+
+Saham IDX dan saham/ETF US memakai endpoint Yahoo yang tidak resmi dan bisa berubah atau dibatasi sewaktu-waktu. Saham IDX yang baru IPO perlu ditambahkan manual ke `symbols.json`.
