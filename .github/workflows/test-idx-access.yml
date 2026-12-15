@@ -1,0 +1,27 @@
+name: Test IDX access (one-off)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Single GET to the IDX OTC report page
+        run: |
+          URL="https://www.idx.co.id/id/data-pasar/obligasi-sukuk/laporan-perdagangan-otc/"
+          CODE=$(curl -s -o page.html -D headers.txt -w '%{http_code}' -A 'Mozilla/5.0 (compatible; UangiiPriceBot/1.0)' "$URL" || true)
+          SIZE=$(wc -c < page.html || echo 0)
+          {
+            echo "### IDX access probe"
+            echo ""
+            echo "- HTTP status: **$CODE**"
+            echo "- Body size: $SIZE bytes"
+            echo "- Server header: $(grep -i '^server:' headers.txt | tr -d '\r')"
+            echo "- Cloudflare challenge header: $(grep -i '^cf-mitigated:' headers.txt | tr -d '\r')"
+            echo "- Page mentions Cloudflare challenge: $(grep -ci 'challenge-platform' page.html)"
+          } >> "$GITHUB_STEP_SUMMARY"
