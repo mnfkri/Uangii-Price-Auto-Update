@@ -11,11 +11,11 @@ const OZ_GRAMS = 31.1034768;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function getJson(url, init = {}, tries = 3) {
+async function getJson(url, init = {}, tries = 3, timeoutMs = 30000) {
   let last;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(30000) });
+      const res = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(timeoutMs) });
       if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);
         // Do not retry permanent 4xx errors (e.g. 404 for unknown IDX symbols); do retry 408/429/5xx.
@@ -28,7 +28,7 @@ async function getJson(url, init = {}, tries = 3) {
     } catch (e) {
       last = e;
       if (e?.noRetry || i === tries - 1) break;
-      await sleep(1500 * (i + 1));
+      await sleep(Math.min(1500 * (i + 1) * (tries > 3 ? 2 : 1), 20000));
     }
   }
   throw new Error(`${url}: ${last?.message}`);
@@ -84,10 +84,10 @@ async function pool(items, size, fn) {
 // ---- Reksa dana (Pasardana, sudah berizin) --------------------------------
 const PD = 'https://pasardana.id/api';
 try {
-  const cal = await getJson(`${PD}/FundSearchResult/GetLastBusinessCalendar?date=${today()}`);
+  const cal = await getJson(`${PD}/FundSearchResult/GetLastBusinessCalendar?date=${today()}`, {}, 5);
   const d = new Date(cal);
   const date = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}/${d.getUTCFullYear()}`;
-  const rows = await getJson(`${PD}/FundSearchResult/GetAll?Date=${encodeURIComponent(date)}&pageBegin=1&pageLength=5000&sortField=Name&sortOrder=ASC`);
+  const rows = await getJson(`${PD}/FundSearchResult/GetAll?Date=${encodeURIComponent(date)}&pageBegin=1&pageLength=5000&sortField=Name&sortOrder=ASC`, {}, 5, 90000);
   let n = 0;
   for (const r of rows) {
     const id = r.IsinCode || (r.Id ? `PD${r.Id}` : null);
